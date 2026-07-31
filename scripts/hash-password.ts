@@ -14,9 +14,16 @@ if (!password) {
   process.exit(1);
 }
 
-if (password.length < 12) {
-  console.error("Choose a password of at least 12 characters.");
+if (password.length < 8) {
+  console.error("Choose a password of at least 8 characters.");
   process.exit(1);
+}
+
+if (password.length < 12) {
+  console.warn(
+    "Warning: under 12 characters. The dashboard holds customer names, " +
+      "phone numbers and photos, so longer is worth it."
+  );
 }
 
 console.log(hashPassword(password));
