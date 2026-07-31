@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,6 +22,10 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
+  // Without this, Next can't turn the OG/Twitter image into the absolute URL
+  // that WhatsApp and Instagram require to render a link preview.
+  metadataBase: new URL(SITE_URL),
+  alternates: { canonical: "/" },
   title: "Feets by Adjoa — Bespoke Footwear from Port Harcourt",
   description:
     "Handcrafted bespoke footwear by Adjoa Faith in Port Harcourt, Rivers State, Nigeria. Design your perfect pair with our AI-assisted studio, browse our catalogue, and order custom-fit shoes made just for you.",

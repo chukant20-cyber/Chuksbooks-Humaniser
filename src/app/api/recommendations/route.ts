@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CATALOGUE, type ShoeDesign } from "@/lib/catalogue";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const limit = rateLimit(req, "recommendations", 60, 10 * 60);
+  if (!limit.ok) {
+    return tooManyRequests(limit, "Too many requests. Please slow down.");
+  }
+
   try {
     const body = await req.json();
     const { shoeType, occasion, colour, budget, material, heelHeight } = body;

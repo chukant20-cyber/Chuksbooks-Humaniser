@@ -30,15 +30,11 @@ export function AdminLogin({ onBack }: { onBack: () => void }) {
     setLoading(true);
 
     try {
-      // Verify against the server too (server-side check)
-      const res = await fetch("/api/admin/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
+      // The server verifies and issues an httpOnly session cookie; nothing
+      // about the credentials is kept in the browser.
+      const ok = await login(username, password);
 
-      if (res.ok) {
-        login(username, password);
+      if (ok) {
         toast({
           title: "Welcome back, Adjoa",
           description: "You're now in the admin dashboard.",

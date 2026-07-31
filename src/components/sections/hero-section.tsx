@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Sparkles, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -70,11 +71,14 @@ export function HeroSection() {
         <div className="relative animate-float-in" style={{ animationDelay: "120ms" }}>
           <div className="relative aspect-square overflow-hidden rounded-3xl border border-border bg-secondary shadow-xl">
             {/* Use one of our catalogue images as the hero */}
-            <img
+            {/* LCP element — priority preloads it and skips lazy loading. */}
+            <Image
               src="/shoes/multi-woven-logo-sandals-34.png"
               alt="Pair of multi-colour woven leather sandals handcrafted by Feets by Adjoa"
-              className="h-full w-full object-cover"
-              loading="eager"
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-primary/20 via-transparent to-transparent" />
           </div>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { verifyAdminAuth } from "@/lib/admin-server";
+import { isAdminRequest } from "@/lib/admin-server";
 import { CATALOGUE } from "@/lib/catalogue";
 
 export const runtime = "nodejs";
@@ -15,7 +15,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ orderNumber: string }> }
 ) {
-  if (!verifyAdminAuth(req)) {
+  if (!isAdminRequest(req)) {
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401 }

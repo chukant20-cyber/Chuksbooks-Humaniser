@@ -41,7 +41,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAdminAuth } from "@/lib/admin-auth";
-import { buildAuthHeader } from "@/lib/admin-server";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -138,22 +137,6 @@ export function AdminDashboard() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  // Build auth header from stored credentials
-  const getAuthHeader = useCallback(() => {
-    if (typeof window === "undefined") return "";
-    const stored = localStorage.getItem("fba-admin-creds");
-    if (stored) {
-      try {
-        const { username, password } = JSON.parse(stored);
-        return buildAuthHeader(username, password);
-      } catch {
-        // fall through
-      }
-    }
-    // Fallback — use the known credentials
-    return buildAuthHeader("2347011705075", "oparafaith");
-  }, []);
-
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
@@ -161,8 +144,9 @@ export function AdminDashboard() {
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
 
+      // Auth rides on the httpOnly session cookie, sent automatically.
       const res = await fetch(`/api/admin/orders?${params}`, {
-        headers: { Authorization: getAuthHeader() },
+        cache: "no-store",
       });
       if (res.status === 401) {
         toast({
@@ -187,43 +171,20 @@ export function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, search, getAuthHeader, logout, toast]);
+  }, [statusFilter, search, logout, toast]);
 
-  useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
-
-  // Debounced search
+  // Debounced fetch — also covers the initial load.
   useEffect(() => {
     const t = setTimeout(() => fetchOrders(), 300);
     return () => clearTimeout(t);
-  }, [search, fetchOrders]);
-
-  // Persist credentials when component mounts (so we can use them in API calls)
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("fba-admin-creds");
-      if (!stored) {
-        localStorage.setItem(
-          "fba-admin-creds",
-          JSON.stringify({
-            username: "2347011705075",
-            password: "oparafaith",
-          })
-        );
-      }
-    }
-  }, []);
+  }, [fetchOrders]);
 
   const updateStatus = async (orderNumber: string, newStatus: OrderStatus) => {
     setUpdatingStatus(true);
     try {
       const res = await fetch(`/api/admin/orders/${orderNumber}/status`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: getAuthHeader(),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
       if (!res.ok) throw new Error("Status update failed");
@@ -287,10 +248,7 @@ export function AdminDashboard() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                localStorage.removeItem("fba-admin-creds");
-                logout();
-              }}
+              onClick={() => logout()}
               className="gap-1.5"
             >
               <LogOut className="h-4 w-4" />

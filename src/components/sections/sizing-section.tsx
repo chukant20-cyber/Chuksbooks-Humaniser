@@ -96,8 +96,8 @@ export function SizingSection() {
         fileSize: file.size,
         referenceObject: reference,
         uploadedAt: new Date().toISOString(),
+        uploadedFilename: data.filename,
         uploadedUrl: data.publicUrl,
-        uploadedAbsoluteUrl: data.absoluteUrl,
       });
 
       toast({
@@ -136,8 +136,8 @@ export function SizingSection() {
       fileName: undefined,
       fileSize: undefined,
       referenceObject: reference,
+      uploadedFilename: undefined,
       uploadedUrl: undefined,
-      uploadedAbsoluteUrl: undefined,
     });
     if (fileInputRef.current) fileInputRef.current.value = "";
   };

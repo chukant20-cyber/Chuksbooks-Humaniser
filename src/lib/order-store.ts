@@ -29,8 +29,8 @@ export interface FootMeasurement {
   estimatedSizeEu?: number;
   uploadedAt?: string;
   // After upload to /api/uploads, these are populated:
-  uploadedUrl?: string;     // relative URL e.g. /uploads/orders/xxx.jpg
-  uploadedAbsoluteUrl?: string; // absolute URL for sharing in messages
+  uploadedFilename?: string; // stored name under DATA_DIR/uploads/orders
+  uploadedUrl?: string;      // signed path, e.g. /api/uploads/xxx.jpg?sig=…
 }
 
 export interface OrderSummary {
@@ -57,7 +57,8 @@ interface OrderStore {
   setFootMeasurement: (f: Partial<FootMeasurement>) => void;
   selectDesign: (d: ShoeDesign) => void;
   setCustomer: (c: Partial<OrderSummary>) => void;
-  submitOrder: () => string;
+  /** Record the order number the server assigned when it saved the order. */
+  submitOrder: (orderNumber: string) => void;
   resetOrder: () => void;
 }
 
@@ -106,15 +107,9 @@ export const useOrderStore = create<OrderStore>()(
       setCustomer: (c) =>
         set((s) => ({ order: { ...s.order, ...c } })),
 
-      submitOrder: () => {
-        const orderNumber =
-          "FBA-" +
-          Date.now().toString(36).toUpperCase().slice(-6) +
-          "-" +
-          Math.floor(Math.random() * 1000)
-            .toString(36)
-            .toUpperCase()
-            .padStart(2, "0");
+      // The server is the only place an order number is minted — generating
+      // one here too produced a reference that matched nothing in the database.
+      submitOrder: (orderNumber) => {
         set((s) => ({
           order: {
             ...s.order,
@@ -127,7 +122,6 @@ export const useOrderStore = create<OrderStore>()(
             status: "submitted",
           },
         }));
-        return orderNumber;
       },
 
       resetOrder: () =>

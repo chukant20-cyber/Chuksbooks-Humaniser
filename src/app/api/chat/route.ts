@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import ZAI from "z-ai-web-dev-sdk";
 import { CATALOGUE, type ShoeDesign } from "@/lib/catalogue";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -36,6 +37,15 @@ RULES:
 Begin every fresh conversation by greeting the customer and asking about shoe type.`;
 
 export async function POST(req: NextRequest) {
+  // Every call here costs money at the model provider, so cap it per IP.
+  const limit = rateLimit(req, "chat", 30, 10 * 60);
+  if (!limit.ok) {
+    return tooManyRequests(
+      limit,
+      "You've sent a lot of messages. Please wait a moment before continuing."
+    );
+  }
+
   try {
     const body = await req.json();
     const messages: ChatMessage[] = body.messages ?? [];
@@ -43,6 +53,20 @@ export async function POST(req: NextRequest) {
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
         { error: "messages array is required" },
+        { status: 400 }
+      );
+    }
+
+    // Bound the work a single request can ask for.
+    if (messages.length > 40) {
+      return NextResponse.json(
+        { error: "Conversation too long. Please start a new chat." },
+        { status: 400 }
+      );
+    }
+    if (messages.some((m) => typeof m.content !== "string" || m.content.length > 4000)) {
+      return NextResponse.json(
+        { error: "Message too long." },
         { status: 400 }
       );
     }
@@ -75,11 +99,9 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Unknown error";
     console.error("[/api/chat] error:", msg);
+    // Internal error text stays in the logs, not in the response.
     return NextResponse.json(
-      {
-        error: "Chat service unavailable. Please try again in a moment.",
-        details: msg,
-      },
+      { error: "Chat service unavailable. Please try again in a moment." },
       { status: 500 }
     );
   }

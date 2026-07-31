@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CATALOGUE } from "@/lib/catalogue";
-import { verifyAdminAuth } from "@/lib/admin-server";
+import { isAdminRequest } from "@/lib/admin-server";
 
 export const runtime = "nodejs";
 
@@ -14,8 +14,8 @@ export const runtime = "nodejs";
  *   ?search=<order number or customer name or phone>
  */
 export async function GET(req: NextRequest) {
-  // Verify admin auth (server-side check via Authorization header)
-  if (!verifyAdminAuth(req)) {
+  // Verify admin auth (httpOnly session cookie, validated server-side)
+  if (!isAdminRequest(req)) {
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401 }

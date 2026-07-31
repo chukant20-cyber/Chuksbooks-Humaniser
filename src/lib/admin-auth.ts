@@ -1,37 +1,52 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { ADMIN_CREDENTIALS } from "@/lib/admin-credentials";
 
-// Re-export for client-side components that want to verify locally too
-export { ADMIN_CREDENTIALS };
-
+/**
+ * Client-side admin session state.
+ *
+ * This deliberately holds no credentials. The real session is an httpOnly
+ * cookie the browser can't read; the flag here only decides which screen to
+ * render, and every admin API call is authorised server-side regardless.
+ */
 interface AdminAuthStore {
   isAuthenticated: boolean;
-  loginTime: string | null;
-  login: (username: string, password: string) => boolean;
-  logout: () => void;
+  checking: boolean;
+  login: (username: string, password: string) => Promise<boolean>;
+  logout: () => Promise<void>;
+  checkSession: () => Promise<void>;
 }
 
-export const useAdminAuth = create<AdminAuthStore>()(
-  persist(
-    (set) => ({
-      isAuthenticated: false,
-      loginTime: null,
-      login: (username, password) => {
-        if (
-          username === ADMIN_CREDENTIALS.username &&
-          password === ADMIN_CREDENTIALS.password
-        ) {
-          set({ isAuthenticated: true, loginTime: new Date().toISOString() });
-          return true;
-        }
-        return false;
-      },
-      logout: () =>
-        set({ isAuthenticated: false, loginTime: null }),
-    }),
-    { name: "fba-admin-auth" }
-  )
-);
+export const useAdminAuth = create<AdminAuthStore>()((set) => ({
+  isAuthenticated: false,
+  checking: true,
+
+  login: async (username, password) => {
+    const res = await fetch("/api/admin/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const ok = res.ok;
+    set({ isAuthenticated: ok, checking: false });
+    return ok;
+  },
+
+  logout: async () => {
+    try {
+      await fetch("/api/admin/auth", { method: "DELETE" });
+    } finally {
+      set({ isAuthenticated: false, checking: false });
+    }
+  },
+
+  checkSession: async () => {
+    try {
+      const res = await fetch("/api/admin/auth", { cache: "no-store" });
+      const data = await res.json();
+      set({ isAuthenticated: Boolean(data?.authenticated), checking: false });
+    } catch {
+      set({ isAuthenticated: false, checking: false });
+    }
+  },
+}));

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
 import path from "path";
 import { db } from "@/lib/db";
-import { CONTACT, buildWhatsAppLink, buildMailtoLink } from "@/lib/contact";
+import { buildWhatsAppLink, buildMailtoLink } from "@/lib/contact";
+import { isAdminRequest } from "@/lib/admin-server";
+import { randomToken } from "@/lib/server-crypto";
+import { resolveUploadPath } from "@/lib/paths";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import {
   isWhatsAppConfigured,
   sendOrderViaWhatsApp,
@@ -34,9 +37,12 @@ interface OrderPayload {
     referenceObject?: string;
     estimatedSizeEu?: number;
     uploadedAt?: string;
+    /** Stored filename under DATA_DIR/uploads/orders. */
+    uploadedFilename?: string;
     uploadedUrl?: string;
-    uploadedAbsoluteUrl?: string;
   };
+  /** Honeypot field — must be empty for a genuine submission. */
+  website?: string;
 }
 
 function buildOrderMessage(
@@ -163,6 +169,16 @@ Please confirm final pricing and production timeline. Thank you!`;
   return { subject, textBody, htmlBody };
 }
 
+/** Order reference shown to the customer. Minted server-side only. */
+function generateOrderNumber(): string {
+  return (
+    "FBA-" +
+    Date.now().toString(36).toUpperCase().slice(-6) +
+    "-" +
+    randomToken(2).toUpperCase()
+  );
+}
+
 function getPublicBaseUrl(req: NextRequest): string {
   const proto = req.headers.get("x-forwarded-proto") ?? "https";
   const host =
@@ -171,9 +187,29 @@ function getPublicBaseUrl(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
+  const limit = rateLimit(req, "orders", 5, 10 * 60);
+  if (!limit.ok) {
+    return tooManyRequests(
+      limit,
+      "You've submitted several orders already. Please wait a few minutes, or message Adjoa directly on WhatsApp."
+    );
+  }
+
   try {
     const body = (await req.json()) as OrderPayload;
     const publicBaseUrl = getPublicBaseUrl(req);
+
+    // Honeypot — a filled hidden field means an automated submission.
+    // Answer as if it succeeded so the bot has nothing to tune against.
+    if (typeof body.website === "string" && body.website.trim() !== "") {
+      console.warn("[/api/orders] Discarded a honeypot submission.");
+      return NextResponse.json({
+        ok: true,
+        orderNumber: `FBA-${randomToken(3).toUpperCase()}`,
+        nextStep: "Thank you — your order has been received.",
+        attachedImages: [],
+      });
+    }
 
     if (!body.customerName || !body.customerPhone) {
       return NextResponse.json(
@@ -182,16 +218,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const orderNumber =
-      "FBA-" +
-      Date.now().toString(36).toUpperCase().slice(-6) +
-      "-" +
-      Math.floor(Math.random() * 1000)
-        .toString(36)
-        .toUpperCase()
-        .padStart(2, "0");
+    const orderNumber = generateOrderNumber();
+    // Unguessable per-order key: the view page holds personal data, so the
+    // order number alone (which is time-derived) must not be enough to open it.
+    const viewToken = randomToken(16);
 
-    const viewUrl = `${publicBaseUrl}/api/orders/${orderNumber}/view`;
+    const viewUrl = `${publicBaseUrl}/api/orders/${orderNumber}/view?t=${viewToken}`;
     const messageText = buildOrderMessage(orderNumber, body, publicBaseUrl, viewUrl);
     const { subject, textBody, htmlBody } = buildOrderEmail(
       orderNumber,
@@ -212,13 +244,13 @@ export async function POST(req: NextRequest) {
       ? `${publicBaseUrl}${body.selectedDesign.image}`
       : undefined;
 
-    const footImageLocalPath = body.footMeasurement?.uploadedUrl
-      ? path.join(process.cwd(), "public", body.footMeasurement.uploadedUrl)
+    // Foot photos live outside public/, so resolve them through the data dir.
+    const footImageLocalPath = body.footMeasurement?.uploadedFilename
+      ? resolveUploadPath(body.footMeasurement.uploadedFilename) ?? undefined
       : undefined;
-    const footImagePublicUrl = body.footMeasurement?.uploadedAbsoluteUrl ??
-      (body.footMeasurement?.uploadedUrl
-        ? `${publicBaseUrl}${body.footMeasurement.uploadedUrl}`
-        : undefined);
+    const footImagePublicUrl = body.footMeasurement?.uploadedUrl
+      ? `${publicBaseUrl}${body.footMeasurement.uploadedUrl}`
+      : undefined;
 
     // Persist to database FIRST so the order is saved even if sends fail
     const saved = await db.order.create({
@@ -236,6 +268,7 @@ export async function POST(req: NextRequest) {
         footMeasurement: JSON.stringify(body.footMeasurement ?? {}),
         whatsappLink: whatsappDeepLink,
         emailLink: emailDeepLink,
+        viewToken,
         status: "submitted",
       },
     });
@@ -326,8 +359,11 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// GET — list recent orders (admin-lite)
-export async function GET() {
+// GET — list recent orders. Admin only: every row is customer personal data.
+export async function GET(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const orders = await db.order.findMany({
       orderBy: { createdAt: "desc" },

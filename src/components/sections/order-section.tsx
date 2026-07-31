@@ -54,6 +54,7 @@ export function OrderSection() {
     footMeasurement,
   } = useOrderStore();
   const [submitting, setSubmitting] = useState(false);
+  const [honeypot, setHoneypot] = useState("");
   const [submitted, setSubmitted] = useState<{
     orderNumber: string;
     nextStep: string;
@@ -102,6 +103,8 @@ export function OrderSection() {
         preferences,
         customization,
         footMeasurement,
+        // Honeypot: real customers never see this field, bots fill it in.
+        website: honeypot,
       };
       const res = await fetch("/api/orders", {
         method: "POST",
@@ -110,7 +113,8 @@ export function OrderSection() {
       });
       if (!res.ok) throw new Error("Order failed");
       const data = await res.json();
-      const orderNumber = submitOrder();
+      const orderNumber: string = data.orderNumber;
+      submitOrder(orderNumber);
       setSubmitted({
         orderNumber,
         nextStep: data.nextStep,
@@ -597,6 +601,23 @@ export function OrderSection() {
                     onChange={(e) => setCustomer({ customerCity: e.target.value })}
                   />
                 </div>
+              </div>
+
+              {/*
+                Honeypot. Hidden from sight and from screen readers, and skipped
+                in the tab order, so only an automated submitter fills it in.
+              */}
+              <div aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 overflow-hidden">
+                <label htmlFor="website">Website</label>
+                <input
+                  id="website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
               </div>
 
               <Separator className="my-5" />

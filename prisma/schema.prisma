@@ -46,6 +46,9 @@ model Order {
   footMeasurement String?  // JSON
   whatsappLink    String?
   emailLink       String?
+  // Unguessable key required to open the public order view page. Null on
+  // rows created before view tokens existed — those need an admin session.
+  viewToken       String?  @unique
   status          String   @default("submitted") // submitted | confirmed | in_production | delivered | cancelled
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

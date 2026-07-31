@@ -2,8 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CONTACT } from "@/lib/contact";
 import { CATALOGUE } from "@/lib/catalogue";
+import { isAdminRequest } from "@/lib/admin-server";
+import { safeEqual } from "@/lib/server-crypto";
 
 export const runtime = "nodejs";
+// Personal data — never cache, and keep it out of search results.
+export const dynamic = "force-dynamic";
 
 /**
  * Public order view — returns a self-contained HTML page showing the
@@ -23,11 +27,24 @@ export async function GET(
     where: { orderNumber },
   });
 
-  if (!order) {
-    return new NextResponse(
-      `<!doctype html><html><body style="font-family:system-ui;padding:2rem"><h1>Order not found</h1><p>No order with reference <strong>${orderNumber}</strong>.</p></body></html>`,
+  // Same response whether the order is missing or the token is wrong, so this
+  // page can't be used to probe which order numbers exist.
+  const notFound = () =>
+    new NextResponse(
+      `<!doctype html><html><body style="font-family:system-ui;padding:2rem"><h1>Order not found</h1><p>This link is invalid or has expired.</p></body></html>`,
       { headers: { "Content-Type": "text/html; charset=utf-8" }, status: 404 }
     );
+
+  if (!order) return notFound();
+
+  // This page shows the customer's name, phone and foot photo. Open it only
+  // with the order's own token, or from an authenticated admin session.
+  const providedToken = new URL(_req.url).searchParams.get("t");
+  const tokenOk = Boolean(
+    order.viewToken && providedToken && safeEqual(providedToken, order.viewToken)
+  );
+  if (!tokenOk && !isAdminRequest(_req)) {
+    return notFound();
   }
 
   const preferences = safeParse(order.preferences);
@@ -140,7 +157,13 @@ export async function GET(
 </html>`;
 
   return new NextResponse(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+      // Keep the token out of Referer headers when images load.
+      "Referrer-Policy": "no-referrer",
+    },
   });
 }
 
