@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdminRequest } from "@/lib/admin-server";
+import { footPhotoUrl } from "@/lib/order-media";
 import { CATALOGUE } from "@/lib/catalogue";
 
 export const runtime = "nodejs";
@@ -60,7 +61,7 @@ export async function PATCH(
         customization: safeParse(updated.customization),
         footMeasurement: safeParse(updated.footMeasurement),
         shoeImageUrl: design?.image ?? null,
-        footImageUrl: safeParse(updated.footMeasurement)?.uploadedUrl ?? null,
+        footImageUrl: footPhotoUrl(safeParse(updated.footMeasurement)),
       },
     });
   } catch (err: unknown) {

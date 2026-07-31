@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { CONTACT } from "@/lib/contact";
 import { CATALOGUE } from "@/lib/catalogue";
 import { isAdminRequest } from "@/lib/admin-server";
-import { safeEqual } from "@/lib/server-crypto";
+import { hmac, safeEqual } from "@/lib/server-crypto";
+import { resolveUploadPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 // Personal data — never cache, and keep it out of search results.
@@ -58,9 +59,17 @@ export async function GET(
     ? `<img src="${baseUrl}/shoes/${shoeImageFilename}" alt="${escapeHtml(order.designName ?? "Design")}" style="max-width:100%;border-radius:8px;border:1px solid #e5e1d5"/>`
     : "<p>No design selected</p>";
 
-  const footImageHtml = footMeasurement?.uploadedUrl
-    ? `<img src="${baseUrl}${footMeasurement.uploadedUrl}" alt="Customer foot photo" style="max-width:100%;border-radius:8px;border:1px solid #e5e1d5"/>`
-    : "<p>No foot photo uploaded</p>";
+  // Rebuild the photo URL from the stored filename rather than reusing the
+  // URL from the order payload — that field is client-supplied, and pasting
+  // it into an attribute would let a crafted order run script in this page.
+  const footFilename =
+    typeof footMeasurement?.uploadedFilename === "string"
+      ? footMeasurement.uploadedFilename
+      : null;
+  const footImageHtml =
+    footFilename && resolveUploadPath(footFilename)
+      ? `<img src="${escapeHtml(`${baseUrl}/api/uploads/${footFilename}?sig=${hmac(footFilename)}`)}" alt="Customer foot photo" style="max-width:100%;border-radius:8px;border:1px solid #e5e1d5"/>`
+      : "<p>No foot photo uploaded</p>";
 
   const html = `<!doctype html>
 <html lang="en">
@@ -144,7 +153,7 @@ export async function GET(
       <dl>
         ${footMeasurement.fileName ? `<dt>File</dt><dd>${escapeHtml(footMeasurement.fileName)}</dd>` : ""}
         ${footMeasurement.referenceObject ? `<dt>Reference</dt><dd>${escapeHtml(footMeasurement.referenceObject)}</dd>` : ""}
-        ${footMeasurement.estimatedSizeEu ? `<dt>Est. EU size</dt><dd>${footMeasurement.estimatedSizeEu}</dd>` : ""}
+        ${footMeasurement.estimatedSizeEu ? `<dt>Est. EU size</dt><dd>${escapeHtml(String(footMeasurement.estimatedSizeEu))}</dd>` : ""}
       </dl>
     </div>` : ""}
   </div>

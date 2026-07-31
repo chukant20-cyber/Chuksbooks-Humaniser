@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CATALOGUE } from "@/lib/catalogue";
 import { isAdminRequest } from "@/lib/admin-server";
+import { footPhotoUrl } from "@/lib/order-media";
 
 export const runtime = "nodejs";
 
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
         // Image URLs
         shoeImageUrl: design?.image ?? null,
         shoeImageFilename: design?.image?.split("/").pop() ?? null,
-        footImageUrl: footMeasurement?.uploadedUrl ?? null,
+        footImageUrl: footPhotoUrl(footMeasurement),
         // Absolute URLs for embedding (use relative paths here, the client
         // can resolve them — keeps the API response smaller)
       };
