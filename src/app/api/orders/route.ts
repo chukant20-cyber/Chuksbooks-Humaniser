@@ -281,7 +281,8 @@ export async function POST(req: NextRequest) {
 
     // === AUTO-SEND VIA WHATSAPP BUSINESS API ===
     // Sends actual image messages (not links) directly to Adjoa's WhatsApp.
-    let whatsappResult = null;
+    let whatsappResult: Awaited<ReturnType<typeof sendOrderViaWhatsApp>> | null =
+      null;
     if (isWhatsAppConfigured()) {
       console.log(`[/api/orders] Auto-sending via WhatsApp Business API...`);
       whatsappResult = await sendOrderViaWhatsApp({
@@ -297,7 +298,7 @@ export async function POST(req: NextRequest) {
 
     // === AUTO-SEND VIA EMAIL WITH ATTACHMENTS ===
     // Sends actual email with both images attached as files.
-    let emailResult = null;
+    let emailResult: Awaited<ReturnType<typeof sendOrderViaEmail>> | null = null;
     if (isEmailConfigured()) {
       console.log(`[/api/orders] Auto-sending email with attachments...`);
       emailResult = await sendOrderViaEmail({
@@ -312,7 +313,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Determine the status message for the UI
-    const autoSentVia = [];
+    const autoSentVia: string[] = [];
     if (whatsappResult?.sentText) autoSentVia.push("WhatsApp");
     if (emailResult?.ok && emailResult.attachmentsSent > 0) autoSentVia.push("email");
 

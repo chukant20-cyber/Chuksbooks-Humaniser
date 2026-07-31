@@ -151,8 +151,8 @@ export async function GET(
     <div class="section">
       <h2>Foot measurement</h2>
       <dl>
-        ${footMeasurement.fileName ? `<dt>File</dt><dd>${escapeHtml(footMeasurement.fileName)}</dd>` : ""}
-        ${footMeasurement.referenceObject ? `<dt>Reference</dt><dd>${escapeHtml(footMeasurement.referenceObject)}</dd>` : ""}
+        ${footMeasurement.fileName ? `<dt>File</dt><dd>${escapeHtml(String(footMeasurement.fileName))}</dd>` : ""}
+        ${footMeasurement.referenceObject ? `<dt>Reference</dt><dd>${escapeHtml(String(footMeasurement.referenceObject))}</dd>` : ""}
         ${footMeasurement.estimatedSizeEu ? `<dt>Est. EU size</dt><dd>${escapeHtml(String(footMeasurement.estimatedSizeEu))}</dd>` : ""}
       </dl>
     </div>` : ""}
